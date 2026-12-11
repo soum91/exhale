@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.6.0.32",
+          "buildVersion": "32",
+          "date": "2026-12-11T19:00:07Z",
+          "localizedDescription": "- Recover local control after a Wi-Fi/router change: share the purifier's new key and address with Keystone Bridge (0cb78ae)\n- docs: require mandatory picker contract in Claude instructions [skip ci] (134886a)\n- docs: enforce mandatory native file picker regression policy [skip ci] (cf86df4)",
+          "downloadURL": "https://github.com/soum91/exhale/releases/download/build-32/Exhale-1.6.0-build-32.ipa",
+          "size": 1674491,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.5.0.31",
           "buildVersion": "31",
           "date": "2026-11-10T08:13:36Z",
@@ -182,11 +191,11 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.5.0.31",
-      "versionDate": "2026-11-10T08:13:36Z",
-      "versionDescription": "- Enforce pseudonymous author metadata and owner privacy (be925c6)\n- docs: require verified diagnostic exports [skip ci] (a88cc00)\n- docs: require verified diagnostic exports [skip ci] (3a58fc9)\n- docs: require verified diagnostics Copy, Share and Files export [skip ci] (fdc3a1c)\n- docs: require verified diagnostics Copy, Share and Files export [skip ci] (09aef27)\n- ci: separate release tracks when deriving factual changes [skip ci] (ffcee3f)\n- ci: reconcile bot-created releases with factual notes [skip ci] (e00c2fd)\n- ci: verify and record actual release changes [skip ci] (e7af6a7)\n- docs: require evidence-based release changelog [skip ci] (1c1b62e)\n- docs: initialize factual release changelog [skip ci] (714264f)",
-      "downloadURL": "https://github.com/soum91/exhale/releases/download/build-31/Exhale-1.5.0-build-31.ipa",
-      "size": 1660380,
+      "version": "1.6.0.32",
+      "versionDate": "2026-12-11T19:00:07Z",
+      "versionDescription": "- Recover local control after a Wi-Fi/router change: share the purifier's new key and address with Keystone Bridge (0cb78ae)\n- docs: require mandatory picker contract in Claude instructions [skip ci] (134886a)\n- docs: enforce mandatory native file picker regression policy [skip ci] (cf86df4)",
+      "downloadURL": "https://github.com/soum91/exhale/releases/download/build-32/Exhale-1.6.0-build-32.ipa",
+      "size": 1674491,
       "appPermissions": {}
     }
   ],

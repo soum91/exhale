@@ -89,6 +89,7 @@ extension AppStore {
                 self.saveLocal()
                 self.localState = .connected(v)
                 self.localRetry = 0
+                Task { await self.reconcileBridge(force: true) }
                 self.receiveLocal(result.1)
                 if self.local.codeMap.isEmpty, let client = self.cloudClient {
                     if let map = try? await client.dpMap(id: devId) {
@@ -98,10 +99,12 @@ extension AppStore {
                 }
             } catch {
                 self?.localTask = nil
-                if let self, self.localWanted, self.localRetry > 0 {
-                    self.localClosed(error.localizedDescription)
+                guard let self else { return }
+                if self.localWanted {
+                    // Keep trying while Exhale is open, and look for the purifier somewhere else meanwhile.
+                    self.localClosed("Couldn't connect over Wi-Fi: \(error.localizedDescription)")
                 } else {
-                    self?.localState = .failed("Couldn't connect over Wi-Fi: \(error.localizedDescription)")
+                    self.localState = .failed("Couldn't connect over Wi-Fi: \(error.localizedDescription)")
                 }
                 return
             }
@@ -126,6 +129,19 @@ extension AppStore {
         // Tuya devices drop idle links and only allow one local client (the Guardian app can bump us),
         // so keep trying quietly with a growing delay while Exhale is open.
         localRetry = min(localRetry + 1, 6)
+        if localRetry >= 2 {
+            // The address may have changed (new Wi-Fi password, router reset, DHCP): ask the bridge where it
+            // sees the purifier, and if that doesn't help, search the Wi-Fi ourselves (at most every 10 min).
+            Task { [weak self] in
+                guard let self else { return }
+                await self.reconcileBridge(force: true)
+                if self.link == nil, self.localTask == nil, self.localRetry >= 3,
+                   Date().timeIntervalSince(self.lastAutoScan) > 600 {
+                    self.lastAutoScan = .now
+                    self.findOnWiFi()
+                }
+            }
+        }
         let delay = UInt64([2, 3, 5, 10, 20, 30][localRetry - 1])
         localState = .searching("Reconnecting…")
         Task { [weak self] in

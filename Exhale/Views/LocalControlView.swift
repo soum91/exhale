@@ -42,6 +42,9 @@ struct LocalControlView: View {
                     }
                     .disabled(hostText.isEmpty || isBusy)
                 }
+                if HomeBridgeLink.stored.isSet {
+                    bridgeRow
+                }
                 if store.purifier?.info.localKey == nil {
                     Text("Tuya didn't send a local key for this purifier, so Wi-Fi control won't work. Pull to refresh the device list and try again.")
                         .font(.footnote).foregroundStyle(AQBand.sensitive.color)
@@ -100,6 +103,30 @@ struct LocalControlView: View {
             DPEditor(id: ref.id).environmentObject(store)
                 .presentationDetents([.medium])
         }
+    }
+
+    /// What the Keystone Bridge sees: it's the one keeping the display off around the clock.
+    private var bridgeRow: some View {
+        let b = store.bridgePurifier
+        let ok = (b["ok"] as? Bool) == true
+        let ip = b["ip"] as? String ?? "?"
+        let err = b["error"] as? String
+        let keyStale = (b["keyTail"] as? String).map { t in !t.isEmpty && t != String((store.purifier?.info.localKey ?? "").suffix(4)) } ?? false
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Circle().fill(b.isEmpty ? Theme.off : (ok ? AQBand.good.color : AQBand.unhealthy.color)).frame(width: 10, height: 10)
+                Text(b.isEmpty ? "Keystone Bridge: checking…"
+                     : ok ? "Keystone Bridge reaches it at \(ip)" : "Keystone Bridge can't reach it at \(ip)")
+                    .font(.subheadline)
+            }
+            if !ok, let err { Text(err + (keyStale ? " · the bridge has an old key, sending the new one" : "")).font(.caption).foregroundStyle(.secondary) }
+            if (b["keepDisplayOff"] as? Bool) == true {
+                Text(ok ? "Keeping the display off around the clock" : "Can't keep the display off until it reaches the purifier")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button("Check again") { Task { await store.reconcileBridge(force: true) } }.font(.caption)
+        }
+        .task { await store.reconcileBridge(force: true) }
     }
 
     private var isBusy: Bool {

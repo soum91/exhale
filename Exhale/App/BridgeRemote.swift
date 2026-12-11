@@ -32,22 +32,43 @@ enum BridgeRemote {
         }
     }
 
+    /// Home Wi-Fi first (works with the internet down), then the relay (works away from home).
+    static func call(_ method: String, _ path: String, body: String?) async throws -> (Int, Data) {
+        let l = link
+        if l.isSet, let u = HomeBridgeAPI.url(l.host, l.port, path) {
+            var req = URLRequest(url: u)
+            req.httpMethod = method
+            req.timeoutInterval = 3
+            req.setValue(l.token, forHTTPHeaderField: "X-Device-Token")
+            if let body {
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = Data(body.utf8)
+            }
+            if let (data, resp) = try? await URLSession.shared.data(for: req), let http = resp as? HTTPURLResponse {
+                return (http.statusCode, data)
+            }
+        }
+        guard isReady else { throw TuyaError(message: "Keystone Bridge isn't reachable here.") }
+        var headers = ["X-Device-Token": l.token]
+        if body != nil { headers["Content-Type"] = "application/json" }
+        return try await RelayClient.shared.request(method, path, headers: headers, body: body, timeout: 12)
+    }
+
     static func control(_ fields: [String: Any]) async throws {
         var body = fields
         body["device"] = "purifier"
         let json = String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
-        let (code, data) = try await RelayClient.shared.request("POST", "/api/control",
-            headers: ["X-Device-Token": link.token, "Content-Type": "application/json"], body: json, timeout: 12)
+        let (code, data) = try await call("POST", "/api/control", body: json)
         guard code == 200 else {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
             throw TuyaError(message: "Keystone Bridge: \(msg ?? "error \(code)")")
         }
     }
 
-    /// The bridge's view of the purifier: speed (1...n), display, on, auto, pm25.
+    /// The bridge's view of the purifier: speed, display, on, auto, pm25, and (1.11.20+) ip, ver,
+    /// keyTail (last 4 of the key it uses) and error (why it can't reach it).
     static func status() async throws -> [String: Any] {
-        let (code, data) = try await RelayClient.shared.request("GET", "/api/info",
-            headers: ["X-Device-Token": link.token], body: nil, timeout: 12)
+        let (code, data) = try await call("GET", "/api/info", body: nil)
         guard code == 200, let o = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let p = o["purifier"] as? [String: Any] else { throw RelayError.timeout }
         return p
@@ -59,7 +80,38 @@ extension AppStore {
     var hiddenControlsAvailable: Bool { localState.isConnected || remoteReady }
     var hiddenControlsViaRelay: Bool { !localState.isConnected && remoteReady }
 
-    func refreshRemoteReady() { remoteReady = BridgeRemote.isReady }
+    func refreshRemoteReady() { remoteReady = BridgeRemote.isReady || HomeBridgeLink.stored.isSet }
+
+    /// Keeps the bridge and this app pointed at the same purifier. Re-pairing the purifier (a Wi-Fi password
+    /// change) gives it a new local key and often a new address: the cloud tells Exhale the new key, so pass
+    /// it on to the bridge; and whichever side knows the purifier's working address shares it with the other.
+    func reconcileBridge(force: Bool = false) async {
+        guard HomeBridgeLink.stored.isSet, let key = purifier?.info.localKey, key.count == 16 else { return }
+        if !force, Date().timeIntervalSince(lastReconcile) < 60 { return }
+        lastReconcile = .now
+        guard let st = try? await BridgeRemote.status(), (st["configured"] as? Bool) == true else { return }
+        bridgePurifier = st
+        let bridgeIP = st["ip"] as? String
+        let bridgeOK = (st["ok"] as? Bool) == true
+        var send: [String: Any] = [:]
+        if let tail = st["keyTail"] as? String, !tail.isEmpty, tail != String(key.suffix(4)) { send["localKey"] = key }
+        if localState.isConnected, let host = local.host, host != bridgeIP, !bridgeOK {
+            send["ip"] = host
+            if let v = local.version { send["ver"] = v }
+        }
+        if !send.isEmpty {
+            if send["localKey"] != nil, send["ip"] == nil, let host = local.host, localState.isConnected { send["ip"] = host }
+            try? await BridgeRemote.control(send)
+            RefreshLog.add("Bridge", ok: true, note: "Sent the purifier's " + (send["localKey"] != nil ? "new key" : "address") + " to Keystone Bridge")
+        }
+        // The bridge found it somewhere this phone isn't looking: follow it.
+        if !localState.isConnected, bridgeOK, let ip = bridgeIP, !ip.isEmpty, ip != local.host {
+            local.host = ip
+            if let v = st["ver"] as? Double, v >= 3.1 { local.version = v }
+            saveLocal()
+            reconnectLocal()
+        }
+    }
 
     func syncBridge() async {
         let cfg = homeBridgeConfig().body

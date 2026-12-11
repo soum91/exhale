@@ -28,7 +28,10 @@ final class AppStore: ObservableObject {
             }
         }
     }
-    @Published var remoteReady: Bool = BridgeRemote.isReady
+    @Published var remoteReady: Bool = BridgeRemote.isReady || HomeBridgeLink.stored.isSet
+    @Published var bridgePurifier: [String: Any] = [:]
+    var lastReconcile = Date.distantPast
+    var lastAutoScan = Date.distantPast
 
     static let shared = AppStore()
 
@@ -179,6 +182,7 @@ final class AppStore: ObservableObject {
 
     func refresh() async {
         if link != nil { await queryLocal() } else { await pollRemote() }
+        await reconcileBridge()
         guard let client, let current = purifier else { return }
         do {
             guard let info = try await client.device(id: current.id) else { return }
